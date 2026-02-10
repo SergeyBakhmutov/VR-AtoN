@@ -202,11 +202,41 @@
             color: #2c3e50;
         }
         
+        .chart-wrapper {
+            position: relative;
+        }
+        
         .chart-container { 
             background: white;
             border: 1px solid #e5e5e5;
-            padding: 1.5rem;
-            height: 600px;
+            padding: 2rem;
+            height: 750px;
+        }
+        
+        .tau-toggle-btn {
+            position: absolute;
+            top: 2rem;
+            right: 2rem;
+            background: white;
+            border: 2px solid #2c3e50;
+            padding: 0.6rem 1rem;
+            cursor: pointer;
+            font-size: 0.85rem;
+            font-weight: 500;
+            color: #2c3e50;
+            z-index: 100;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        
+        .tau-toggle-btn:hover {
+            background: #f5f5f5;
+        }
+        
+        .tau-toggle-btn.active {
+            background: #2c3e50;
+            color: white;
         }
     </style>
 </head>
@@ -282,8 +312,13 @@
             Результат: <span id="result_text">—</span>
         </div>
 
-        <div class="chart-container">
-            <canvas id="visibilityChart"></canvas>
+        <div class="chart-wrapper">
+            <button class="tau-toggle-btn" id="tauToggleBtn" onclick="toggleTauCurves()">
+                <span id="tauBtnText">Несколько кривых</span>
+            </button>
+            <div class="chart-container">
+                <canvas id="visibilityChart"></canvas>
+            </div>
         </div>
     </div>
 
@@ -291,6 +326,8 @@
         let myChart = null;
         let currentMode = 'night';
         let lightType = 'constant';
+        let showMultipleTau = false;
+        let lastGraphData = null;
 
         function switchMode(mode) {
             currentMode = mode;
@@ -349,6 +386,19 @@
                 `;
                 resultText.style.color = "#2c3e50";
 
+                // данные для переключения режимов
+                lastGraphData = {
+                    x: serverData.graph_x,
+                    y: serverData.graph_y,
+                    user_I: serverData.user_I,
+                    distance_miles: serverData.distance_miles,
+                    max_dist_miles: serverData.max_dist_miles,
+                    user_tau: parseFloat(inputTau),
+                    L_phi: parseFloat(inputL),
+                    is_flashing: isFlashing,
+                    flash_duration: isFlashing ? parseFloat(document.getElementById('input_flash_duration').value) : null
+                };
+
                 drawGraph(
                     serverData.graph_x,
                     serverData.graph_y,
@@ -364,6 +414,120 @@
             }
         }
 
+        function toggleTauCurves() {
+            showMultipleTau = !showMultipleTau;
+            const btn = document.getElementById('tauToggleBtn');
+            const btnText = document.getElementById('tauBtnText');
+            
+            if (showMultipleTau) {
+                btn.classList.add('active');
+                btnText.textContent = 'Одна кривая';
+            } else {
+                btn.classList.remove('active');
+                btnText.textContent = 'Несколько кривых';
+            }
+
+            if (lastGraphData) {
+                if (showMultipleTau) {
+                    drawMultipleTauGraph();
+                } else {
+                    drawGraph(
+                        lastGraphData.x,
+                        lastGraphData.y,
+                        lastGraphData.user_I,
+                        lastGraphData.distance_miles,
+                        lastGraphData.max_dist_miles
+                    );
+                }
+            }
+        }
+
+        // Функция для генерации данных кривой для заданного tau
+        async function generateCurveForTau(tau, L_phi, is_flashing, flash_duration) {
+            try {
+                const response = await fetch('http://127.0.0.1:8000/calculate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        I: 1000000, // Любое значение, нам нужна только кривая
+                        tau_mile: tau,
+                        L_phi: L_phi,
+                        is_flashing: is_flashing,
+                        flash_duration: flash_duration
+                    })
+                });
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    return { x: data.graph_x, y: data.graph_y };
+                }
+            } catch (error) {
+                console.error('Error generating curve:', error);
+            }
+            return null;
+        }
+
+        // Рисование графика с несколькими кривыми tau
+        async function drawMultipleTauGraph() {
+            if (!lastGraphData) return;
+            
+            const standardTaus = [0.4, 0.5, 0.6, 0.74, 0.8, 0.9];
+            const userTau = lastGraphData.user_tau;
+
+            const tausToShow = [...standardTaus];
+            if (!standardTaus.includes(userTau)) {
+                tausToShow.push(userTau);
+                tausToShow.sort((a, b) => a - b);
+            }
+            
+            const colors = ['#e74c3c', '#e67e22', '#f39c12', '#27ae60', '#3498db', '#9b59b6', '#1abc9c'];
+            const datasets = [];
+
+            for (let i = 0; i < tausToShow.length; i++) {
+                const tau = tausToShow[i];
+                const curveData = await generateCurveForTau(
+                    tau, 
+                    lastGraphData.L_phi,
+                    lastGraphData.is_flashing,
+                    lastGraphData.flash_duration
+                );
+                
+                if (curveData) {
+                    const isUserTau = tau === userTau;
+                    datasets.push({
+                        label: `τ = ${tau}${isUserTau ? ' (выбрано)' : ''}`,
+                        data: curveData.x.map((x, idx) => ({ x: x, y: curveData.y[idx] })),
+                        borderColor: isUserTau ? '#2c3e50' : colors[i % colors.length],
+                        borderWidth: isUserTau ? 4 : 2,
+                        pointRadius: 0,
+                        pointHoverRadius: 6,
+                        fill: false,
+                        tension: 0.4
+                    });
+                }
+            }
+
+            datasets.push({
+                label: `Решение: ${lastGraphData.distance_miles.toFixed(1)} миль`,
+                data: [
+                    { x: 1, y: lastGraphData.user_I },
+                    { x: lastGraphData.distance_miles, y: lastGraphData.user_I },
+                    { x: lastGraphData.distance_miles, y: 100000000 }
+                ],
+                borderColor: '#e74c3c',
+                borderWidth: 3,
+                borderDash: [8, 4],
+                pointRadius: 7,
+                pointBackgroundColor: '#e74c3c',
+                pointBorderColor: '#fff',
+                pointBorderWidth: 2,
+                showLine: true,
+                fill: false
+            });
+            
+            drawChartWithDatasets(datasets);
+        }
+
         function drawGraph(x_data, y_data, user_I, calculated_dist, max_dist) {
             const ctx = document.getElementById('visibilityChart').getContext('2d');
 
@@ -371,102 +535,85 @@
                 myChart.destroy();
             }
 
-            const min_I_axis = 100;
+            const min_I_axis = 1;
             const max_I_axis = 100000000;
-
-            function generateXTicks(target) {
-                const baseTicks = [1, 2, 5, 10, 20, 30, 40];
-                const detailedTicks = [];
-                
-                baseTicks.forEach(tick => detailedTicks.push(tick));
-                
-                if (target >= 1 && target <= 5) {
-                    [1.5, 2.5, 3, 3.5, 4, 4.5].forEach(t => detailedTicks.push(t));
-                } else if (target > 5 && target <= 10) {
-                    [6, 7, 8, 9].forEach(t => detailedTicks.push(t));
-                } else if (target > 10 && target <= 20) {
-                    [12, 14, 15, 16, 18].forEach(t => detailedTicks.push(t));
-                } else if (target > 20 && target <= 40) {
-                    [22, 24, 25, 26, 28, 32, 35, 38].forEach(t => detailedTicks.push(t));
-                }
-                
-                detailedTicks.push(Math.round(target * 2) / 2);
-                
-                return [...new Set(detailedTicks)].sort((a, b) => a - b);
-            }
-            function generateYTicks(target) {
-                const baseTicks = [100, 1000, 10000, 100000, 1000000, 10000000, 100000000];
-                const detailedTicks = [...baseTicks];
-
-                const magnitude = Math.pow(10, Math.floor(Math.log10(target)));
-
-                [0.5, 0.7, 1.5, 2, 3, 5, 7].forEach(factor => {
-                    const tick = magnitude * factor;
-                    if (tick >= 100 && tick <= 100000000) {
-                        detailedTicks.push(tick);
-                    }
-                });
-                
-                [magnitude / 10, magnitude * 10].forEach(mag => {
-                    [2, 5].forEach(factor => {
-                        const tick = mag * factor;
-                        if (tick >= 100 && tick <= 100000000) {
-                            detailedTicks.push(tick);
-                        }
-                    });
-                });
-                
-                return [...new Set(detailedTicks)].sort((a, b) => a - b);
-            }
-
-            const xTicks = generateXTicks(calculated_dist);
-            const yTicks = generateYTicks(user_I);
 
             const solutionPath = [
                 { x: 1, y: user_I },
                 { x: calculated_dist, y: user_I },
-                { x: calculated_dist, y: max_I_axis }
+                { x: calculated_dist, y: 100000000 }
             ];
+
+            const datasets = [
+                {
+                    label: 'Кривая силы света',
+                    data: x_data.map((x, i) => ({ x: x, y: y_data[i] })),
+                    borderColor: '#3498db',
+                    backgroundColor: 'rgba(52, 152, 219, 0.1)',
+                    borderWidth: 3,
+                    pointRadius: 0,
+                    pointHoverRadius: 6,
+                    fill: false,
+                    tension: 0.4
+                },
+                {
+                    label: `Решение: ${calculated_dist.toFixed(1)} миль`,
+                    data: solutionPath,
+                    borderColor: '#e74c3c',
+                    borderWidth: 3,
+                    borderDash: [8, 4],
+                    pointRadius: 7,
+                    pointBackgroundColor: '#e74c3c',
+                    pointBorderColor: '#fff',
+                    pointBorderWidth: 2,
+                    showLine: true,
+                    fill: false
+                }
+            ];
+            
+            drawChartWithDatasets(datasets);
+        }
+
+        function drawChartWithDatasets(datasets) {
+            const ctx = document.getElementById('visibilityChart').getContext('2d');
+
+            if (myChart) {
+                myChart.destroy();
+            }
 
             myChart = new Chart(ctx, {
                 type: 'line',
-                data: {
-                    datasets: [
-                        {
-                            label: 'Требуемая сила света',
-                            data: x_data.map((x, i) => ({ x: x, y: y_data[i] })),
-                            borderColor: 'blue',
-                            borderWidth: 2,
-                            pointRadius: 0,
-                            fill: false,
-                            tension: 0.3
-                        },
-                        {
-                            label: 'Итог',
-                            data: solutionPath,
-                            borderColor: 'red',
-                            borderWidth: 2,
-                            borderDash: [10, 5],
-                            pointRadius: 5,
-                            pointBackgroundColor: 'red',
-                            showLine: true,
-                            fill: false
-                        }
-                    ]
-                },
+                data: { datasets: datasets },
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,
+                    interaction: {
+                        mode: 'nearest',
+                        intersect: false,
+                        axis: 'x'
+                    },
                     scales: {
                         x: {
                             type: 'logarithmic',
-                            title: { display: true, text: 'Дистанция (морские мили)' },
+                            title: { 
+                                display: true, 
+                                text: 'Дальность видимости (морские мили)',
+                                font: { size: 14, weight: 'bold' },
+                                color: '#2c3e50'
+                            },
                             min: 1,
                             max: 40,
-                            position: 'bottom', // Ось X
+                            position: 'bottom',
+                            grid: {
+                                color: 'rgba(0, 0, 0, 0.08)',
+                                lineWidth: 1
+                            },
                             ticks: {
+                                color: '#2c3e50',
+                                font: { size: 11 },
                                 callback: function(value) {
-                                    if (xTicks.some(tick => Math.abs(tick - value) < 0.01)) {
+                                    const displayValues = [1, 2, 3, 4, 5, 7, 10, 15, 20, 25, 30, 40];
+                                    if (displayValues.includes(value)) {
                                         return value;
                                     }
                                     return null;
@@ -475,13 +622,30 @@
                         },
                         y: {
                             type: 'logarithmic',
-                            title: { display: true, text: 'Сила света I (кд)' },
-                            min: min_I_axis,
-                            max: max_I_axis,
+                            title: { 
+                                display: true, 
+                                text: 'Сила света (кд)',
+                                font: { size: 14, weight: 'bold' },
+                                color: '#2c3e50'
+                            },
+                            min: 1,
+                            max: 100000000,
                             reverse: true,
+                            grid: {
+                                color: 'rgba(0, 0, 0, 0.08)',
+                                lineWidth: 1
+                            },
                             ticks: {
+                                color: '#2c3e50',
+                                font: { size: 11 },
                                 callback: function(value) {
-                                    if (yTicks.includes(value)) {
+                                    const displayValues = [1, 10, 100, 1000, 10000, 100000, 1000000, 10000000, 100000000];
+                                    if (displayValues.includes(value)) {
+                                        if (value >= 1000000) {
+                                            return (value / 1000000) + ' млн';
+                                        } else if (value >= 1000) {
+                                            return (value / 1000) + ' тыс';
+                                        }
                                         return value.toLocaleString();
                                     }
                                     return null;
@@ -490,8 +654,42 @@
                         }
                     },
                     plugins: {
-                        title: { display: true, text: 'Номограмма' },
-                        legend: { display: true }
+                        title: { 
+                            display: true, 
+                            text: 'График дальности видимости',
+                            font: { size: 16, weight: 'bold' },
+                            color: '#2c3e50',
+                            padding: { top: 10, bottom: 20 }
+                        },
+                        legend: { 
+                            display: true,
+                            position: 'top',
+                            labels: {
+                                font: { size: 12 },
+                                color: '#2c3e50',
+                                usePointStyle: true,
+                                padding: 15
+                            }
+                        },
+                        tooltip: {
+                            enabled: true,
+                            backgroundColor: 'rgba(44, 62, 80, 0.9)',
+                            titleFont: { size: 13 },
+                            bodyFont: { size: 12 },
+                            padding: 12,
+                            callbacks: {
+                                label: function(context) {
+                                    let label = context.dataset.label || '';
+                                    if (label) {
+                                        label += ': ';
+                                    }
+                                    if (context.parsed.y !== null) {
+                                        label += context.parsed.y.toLocaleString() + ' кд';
+                                    }
+                                    return label;
+                                }
+                            }
+                        }
                     }
                 }
             });

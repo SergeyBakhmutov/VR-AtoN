@@ -69,7 +69,6 @@ def calculate_allard_visibility(I: float, tau_mile: float, L_phi: float, is_flas
     graph_points_y = []  # Сила света (кд)
 
     # график от 1 до 40 миль
-    # Шаг 0.5 мили
 
     current_mile = 1.0
     while current_mile <= 40.0:
@@ -86,13 +85,11 @@ def calculate_allard_visibility(I: float, tau_mile: float, L_phi: float, is_flas
         except:
             I_needed = 0
 
-        # Добавляем в список
         graph_points_x.append(current_mile)
 
-        # Округляем I до целых
-        graph_points_y.append(round(I_needed))
+        graph_points_y.append(I_needed)
 
-        current_mile += 0.5
+        current_mile += 0.1
 
     return {
         "distance_km": round(dist_km, 2),
