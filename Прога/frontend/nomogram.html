@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Номограмма видимости</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { 
+            font-family: sans-serif; 
+            margin: 2rem; 
+            background: #f5f5f5;
+        }
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            padding: 2rem;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 { 
+            text-align: center; 
+            color: #333;
+            margin-bottom: 1rem;
+        }
+        .info {
+            text-align: center;
+            color: #666;
+            margin-bottom: 2rem;
+            font-size: 0.95rem;
+        }
+        .chart-container { 
+            position: relative; 
+            height: 700px;
+            margin-top: 2rem;
+        }
+        .controls {
+            display: flex;
+            gap: 2rem;
+            justify-content: center;
+            margin-bottom: 2rem;
+            flex-wrap: wrap;
+        }
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+        .control-group label {
+            font-weight: bold;
+            color: #333;
+        }
+        .control-group select {
+            padding: 0.5rem;
+            border: 2px solid #007bff;
+            border-radius: 4px;
+            font-size: 1rem;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Номограмма дальности видимости</h1>
+        <div class="info">
+            График показывает зависимость требуемой силы света от дальности видимости<br>
+            при различных коэффициентах прозрачности атмосферы
+        </div>
+
+        <div class="controls">
+            <div class="control-group">
+                <label>Яркость фона (L), кд/м²:</label>
+                <select id="brightness">
+                    <option value="0.2">0.2 (ночь)</option>
+                    <option value="100">100</option>
+                    <option value="200">200</option>
+                    <option value="500">500</option>
+                    <option value="1000">1000</option>
+                    <option value="2000">2000</option>
+                    <option value="5000" selected>5000</option>
+                    <option value="10000">10000</option>
+                    <option value="20000">20000</option>
+                    <option value="50000">50000</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="chart-container">
+            <canvas id="nomogramChart"></canvas>
+        </div>
+    </div>
+
+    <script>
+        let myChart = null;
+
+        // Функция расчета E_required (из формулы Алларда)
+        function calculateThresholdE(L_phi) {
+            if (L_phi === 0.2) {  // Ночь
+                return 0.2;
+            }
+            const term = Math.sqrt(0.4 * L_phi);
+            return 0.25 * Math.pow(1 + term, 2);
+        }
+
+        // Функция расчета требуемой силы света для заданной дистанции
+        function calculateRequiredIntensity(distance_miles, tau_mile, E_required) {
+            const tau_km = Math.pow(tau_mile, 1 / 1.852);
+            const d_km = distance_miles * 1.852;
+            
+            try {
+                const denom = Math.pow(tau_km, d_km);
+                if (denom === 0) return null;
+                
+                const I_needed = (E_required * Math.pow(d_km, 2)) / denom;
+                return I_needed;
+            } catch {
+                return null;
+            }
+        }
+
+        // Генерация данных для одной кривой прозрачности
+        function generateCurveData(tau_mile, E_required) {
+            const points = [];
+            
+            for (let miles = 0.5; miles <= 25; miles += 0.25) {
+                const I = calculateRequiredIntensity(miles, tau_mile, E_required);
+                if (I && I > 0 && I < 1e9) {
+                    points.push({ x: miles, y: I });
+                }
+            }
+            
+            return points;
+        }
+
+        // Построение графика
+        function drawNomogram() {
+            const L_phi = parseFloat(document.getElementById('brightness').value);
+            const E_required = calculateThresholdE(L_phi);
+
+            // Разные значения прозрачности (tau)
+            const tauValues = [0.5, 0.6, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95];
+            const colors = [
+                '#FF6B6B', '#4ECDC4', '#45B7D1', '#96CEB4',
+                '#FFEAA7', '#DFE6E9', '#74B9FF', '#A29BFE'
+            ];
+
+            const datasets = tauValues.map((tau, index) => {
+                const data = generateCurveData(tau, E_required);
+                return {
+                    label: `τ = ${tau}`,
+                    data: data,
+                    borderColor: colors[index],
+                    borderWidth: 2,
+                    pointRadius: 0,
+                    pointHoverRadius: 5,
+                    fill: false,
+                    tension: 0.3
+                };
+            });
+
+            const ctx = document.getElementById('nomogramChart').getContext('2d');
+
+            if (myChart) {
+                myChart.destroy();
+            }
+
+            myChart = new Chart(ctx, {
+                type: 'line',
+                data: { datasets: datasets },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: {
+                        mode: 'nearest',
+                        intersect: false,
+                        axis: 'x'
+                    },
+                    plugins: {
+                        title: {
+                            display: true,
+                            text: `Яркость фона: ${L_phi} кд/м² | Пороговая освещенность: ${E_required.toFixed(4)} лк`,
+                            font: { size: 14 }
+                        },
+                        legend: {
+                            display: true,
+                            position: 'right',
+                            labels: {
+                                usePointStyle: true,
+                                padding: 15
+                            }
+                        },
+                        tooltip: {
+                            enabled: true,
+                            callbacks: {
+                                title: function(context) {
+                                    return `Дистанция: ${context[0].parsed.x.toFixed(2)} миль`;
+                                },
+                                label: function(context) {
+                                    const I = context.parsed.y;
+                                    let formatted;
+                                    if (I >= 1000000) {
+                                        formatted = (I / 1000000).toFixed(2) + ' млн кд';
+                                    } else if (I >= 1000) {
+                                        formatted = (I / 1000).toFixed(1) + ' тыс кд';
+                                    } else {
+                                        formatted = I.toFixed(0) + ' кд';
+                                    }
+                                    return `${context.dataset.label}: ${formatted}`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            type: 'logarithmic',
+                            title: {
+                                display: true,
+                                text: 'Дальность видимости (морские мили)',
+                                font: { size: 14, weight: 'bold' }
+                            },
+                            min: 0.5,
+                            max: 25,
+                            ticks: {
+                                callback: function(value) {
+                                    if ([0.5, 1, 2, 3, 4, 5, 7, 10, 15, 20, 25].includes(value)) {
+                                        return value;
+                                    }
+                                    return null;
+                                }
+                            }
+                        },
+                        y: {
+                            type: 'logarithmic',
+                            title: {
+                                display: true,
+                                text: 'Требуемая сила света (кд)',
+                                font: { size: 14, weight: 'bold' }
+                            },
+                            min: 100,
+                            max: 100000000,
+                            reverse: true,
+                            ticks: {
+                                callback: function(value) {
+                                    if ([100, 1000, 10000, 100000, 1000000, 10000000, 100000000].includes(value)) {
+                                        if (value >= 1000000) {
+                                            return (value / 1000000) + ' млн';
+                                        } else if (value >= 1000) {
+                                            return (value / 1000) + ' тыс';
+                                        }
+                                        return value.toLocaleString();
+                                    }
+                                    return null;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // Обработчик изменения яркости фона
+        document.getElementById('brightness').addEventListener('change', drawNomogram);
+
+        // Построить график при загрузке страницы
+        drawNomogram();
+    </script>
+</body>
+</html>

@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Таблица дальности видимости огней</title>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body { 
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
+            background: #fafafa;
+            color: #2c3e50;
+            line-height: 1.6;
+            padding: 2rem 1rem;
+        }
+        
+        .container {
+            max-width: 1600px;
+            margin: 0 auto;
+        }
+        
+        h1 {
+            font-size: 1.8rem;
+            font-weight: 600;
+            color: #1a1a1a;
+            margin-bottom: 0.3rem;
+            letter-spacing: -0.02em;
+        }
+        
+        .subtitle {
+            color: #666;
+            margin-bottom: 2rem;
+            font-size: 0.95rem;
+        }
+        
+        .controls {
+            background: white;
+            border: 1px solid #e5e5e5;
+            padding: 1.5rem;
+            margin-bottom: 2rem;
+        }
+        
+        .tabs {
+            display: flex;
+            gap: 0;
+            border: 1px solid #d0d0d0;
+            margin-bottom: 2rem;
+        }
+        
+        .tab {
+            flex: 1;
+            padding: 0.8rem;
+            background: white;
+            border: none;
+            border-right: 1px solid #d0d0d0;
+            cursor: pointer;
+            font-size: 0.9rem;
+            font-weight: 500;
+            text-align: center;
+            color: #666;
+            transition: all 0.2s;
+        }
+        
+        .tab:last-child {
+            border-right: none;
+        }
+        
+        .tab:hover {
+            background: #f8f8f8;
+        }
+        
+        .tab.active {
+            background: #2c3e50;
+            color: white;
+        }
+        
+        .table-section {
+            display: none;
+        }
+        
+        .table-section.active {
+            display: block;
+        }
+        
+        .table-wrapper {
+            background: white;
+            border: 1px solid #e5e5e5;
+            overflow-x: auto;
+        }
+        
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.9rem;
+        }
+        
+        th, td {
+            padding: 0.7rem 0.8rem;
+            text-align: center;
+            border: 1px solid #ddd;
+        }
+        
+        th {
+            background: #2c3e50;
+            color: white;
+            font-weight: 500;
+            position: sticky;
+            top: 0;
+            z-index: 10;
+        }
+        
+        .header-row-2 th {
+            background: #34495e;
+        }
+        
+        th:first-child {
+            width: 180px;
+            min-width: 180px;
+        }
+        
+        td:first-child {
+            text-align: right;
+            font-weight: 500;
+            background: #f8f8f8;
+            width: 180px;
+        }
+        
+        tr:hover td {
+            background: #f0f0f0;
+        }
+        
+        .controls-row {
+            display: flex;
+            gap: 1rem;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        
+        .search-box {
+            padding: 0.6rem;
+            width: 300px;
+            border: 1px solid #ccc;
+            font-size: 0.9rem;
+        }
+        
+        .export-buttons {
+            display: flex;
+            gap: 0.5rem;
+        }
+        
+        .export-btn {
+            padding: 0.6rem 1.2rem;
+            background: white;
+            color: #2c3e50;
+            border: 1px solid #2c3e50;
+            cursor: pointer;
+            font-size: 0.9rem;
+            font-weight: 500;
+            transition: all 0.2s;
+        }
+        
+        .export-btn:hover {
+            background: #f5f5f5;
+        }
+        
+        .back-btn {
+            padding: 0.6rem 1.2rem;
+            background: #2c3e50;
+            color: white;
+            border: none;
+            cursor: pointer;
+            font-size: 0.9rem;
+            font-weight: 500;
+            text-decoration: none;
+            display: inline-block;
+        }
+        
+        .back-btn:hover {
+            background: #1a252f;
+        }
+        
+        .info-text {
+            color: #666;
+            font-size: 0.85rem;
+            margin-top: 1rem;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div style="border-bottom: 1px solid #e0e0e0; padding-bottom: 1.5rem; margin-bottom: 2rem;">
+            <a href="index.html" class="back-btn" style="margin-bottom: 1rem;">← Назад к калькулятору</a>
+            <h1 style="margin-top: 1rem;">ДАЛЬНОСТЬ ВИДИМОСТИ ОГНЕЙ ЭЛЕКТРИЧЕСКИХ СВЕТООПТИЧЕСКИХ АППАРАТОВ НА СИС НОЧЬЮ В МИЛЯХ</h1>
+        </div>
+
+        <div class="controls">
+            <div class="controls-row">
+                <input type="text" class="search-box" id="searchBox" placeholder="Поиск по значениям...">
+                <div class="export-buttons">
+                    <button class="export-btn" onclick="exportToCSV()">Скачать CSV</button>
+                    <button class="export-btn" onclick="exportToXLSX()">Скачать XLSX</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="tabs">
+            <div class="tab active" onclick="switchColor('white')">Белый</div>
+            <div class="tab" onclick="switchColor('red')">Красный</div>
+            <div class="tab" onclick="switchColor('yellow')">Желтый</div>
+            <div class="tab" onclick="switchColor('green')">Зеленый</div>
+            <div class="tab" onclick="switchColor('blue')">Синий</div>
+        </div>
+
+        <div class="table-wrapper">
+            <div id="whiteTable" class="table-section active"></div>
+            <div id="redTable" class="table-section"></div>
+            <div id="yellowTable" class="table-section"></div>
+            <div id="greenTable" class="table-section"></div>
+            <div id="blueTable" class="table-section"></div>
+        </div>
+
+        <div class="info-text">
+            * Дальность указана в морских милях с округлением до десятых<br>
+        </div>
+    </div>
+
+    <script>
+        let currentColor = 'white';
+        
+        // Конфигурация цветов огней
+        const colors = {
+            white: { name: 'Белый', L_phi: 0.2, E_base: 0.2 },
+            red: { name: 'Красный', L_phi: 0.5, E_base: 0.5 },
+            yellow: { name: 'Желтый', L_phi: 1.2, E_base: 1.2 },
+            green: { name: 'Зеленый', L_phi: 1.5, E_base: 1.5 },
+            blue: { name: 'Синий', L_phi: 7, E_base: 7 }
+        };
+
+        const tauValues = [0.4, 0.5, 0.6, 0.74, 0.8, 0.9];
+
+        const intensityValues = [
+        1.5, 6, 16.5, 38.5, 80.5, 155.5, 284, 498.5, 846.5, 1410, 2300, 3690, 5835, 
+        9120, 14150, 21650, 32950, 49850, 
+        74900, 111450, 105700, 156450, 363000, 533500, 780500, 1138500, 1660000, 2405000, 3480000, 5025000, 
+        7235000, 10370000, 14900000, 21350000, 30550000, 43600000, 62100000, 88000000, 125500000, 178500000
+        ];
+
+        // Функция расчета дальности видимости
+        function calculateDistance(I, tau_mile, E_required) {
+            const tau_km = Math.pow(tau_mile, 1 / 1.852);
+            
+            let low = 0.001, high = 80.0;
+            
+            if (I <= 0 || tau_mile <= 0) return null;
+            
+            let mid = 0;
+            for (let i = 0; i < 30; i++) {
+                mid = (low + high) / 2;
+                const E_current = I * Math.pow(mid, -2) * Math.pow(tau_km, mid);
+                
+                if (E_current > E_required) {
+                    low = mid;
+                } else {
+                    high = mid;
+                }
+            }
+            
+            const dist_km = mid;
+            const dist_miles = dist_km / 1.852;
+            
+            return dist_miles;
+        }
+
+        // создание таблицы
+        function generateTable(colorKey) {
+            const color = colors[colorKey];
+            const E_required = color.E_base;
+            
+            let html = '<table>';
+            
+            html += '<thead>';
+            html += '<tr>';
+            html += '<th rowspan="3">Средняя осевая<br>сила света<br>постоянного огня,<br>кд</th>';
+            html += `<th colspan="${tauValues.length}">${color.name}</th>`;
+            html += '</tr>';
+            html += '<tr class="header-row-2">';
+            html += `<th colspan="${tauValues.length}">Коэффициент прозрачности атмосферы на милю</th>`;
+            html += '</tr>';
+            html += '<tr class="header-row-2">';
+            tauValues.forEach(tau => {
+                html += `<th>${tau}</th>`;
+            });
+            html += '</tr>';
+            html += '</thead>';
+            
+            html += '<tbody>';
+            intensityValues.forEach(I => {
+                html += '<tr>';
+                html += `<td>${I.toLocaleString()}</td>`;
+                
+                tauValues.forEach(tau => {
+                    const distance = calculateDistance(I, tau, E_required);
+                    const displayValue = distance ? distance.toFixed(1) : '—';
+                    html += `<td>${displayValue}</td>`;
+                });
+                
+                html += '</tr>';
+            });
+            html += '</tbody>';
+            
+            html += '</table>';
+            
+            return html;
+        }
+
+        function switchColor(colorKey) {
+            currentColor = colorKey;
+            
+            document.querySelectorAll('.tab').forEach(tab => tab.classList.remove('active'));
+            event.target.classList.add('active');
+            
+            document.querySelectorAll('.table-section').forEach(section => {
+                section.classList.remove('active');
+            });
+            document.getElementById(colorKey + 'Table').classList.add('active');
+        }
+        
+        // Функция для получения данных текущей таблицы
+        function getCurrentTableData() {
+            const color = colors[currentColor];
+            const E_required = color.E_base;
+            
+            const data = [];
+            
+            const header = ['Средняя осевая сила света постоянного огня, кд'];
+            tauValues.forEach(tau => {
+                header.push(`τ = ${tau}`);
+            });
+            data.push(header);
+            
+            intensityValues.forEach(I => {
+                const row = [I];
+                tauValues.forEach(tau => {
+                    const distance = calculateDistance(I, tau, E_required);
+                    const value = distance ? parseFloat(distance.toFixed(1)) : 0;
+                    row.push(value);
+                });
+                data.push(row);
+            });
+            
+            return data;
+        }
+        
+        // Экспорт в CSV
+        function exportToCSV() {
+            const data = getCurrentTableData();
+            const colorName = colors[currentColor].name;
+            
+            let csv = '';
+            data.forEach(row => {
+                csv += row.join(',') + '\n';
+            });
+            
+            const BOM = '\uFEFF';
+            const blob = new Blob([BOM + csv], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement('a');
+            const url = URL.createObjectURL(blob);
+            
+            link.setAttribute('href', url);
+            link.setAttribute('download', `Таблица_дальности_${colorName}.csv`);
+            link.style.visibility = 'hidden';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+        
+        // Экспорт в XLSX
+        function exportToXLSX() {
+            const data = getCurrentTableData();
+            const colorName = colors[currentColor].name;
+            
+            const wb = XLSX.utils.book_new();
+            const ws = XLSX.utils.aoa_to_sheet(data);
+            
+            const colWidths = [{ wch: 40 }];
+            tauValues.forEach(() => {
+                colWidths.push({ wch: 12 });
+            });
+            ws['!cols'] = colWidths;
+            
+            XLSX.utils.book_append_sheet(wb, ws, colorName);
+            
+            XLSX.writeFile(wb, `Таблица_дальности_${colorName}.xlsx`);
+        }
+
+        // Поиск
+        document.getElementById('searchBox').addEventListener('input', function(e) {
+            const searchValue = e.target.value.toLowerCase();
+            document.querySelectorAll('tbody tr').forEach(row => {
+                const firstCell = row.cells[0].textContent.toLowerCase();
+                row.style.display = firstCell.includes(searchValue) ? '' : 'none';
+            });
+        });
+
+        window.addEventListener('DOMContentLoaded', function() {
+            document.getElementById('whiteTable').innerHTML = generateTable('white');
+            document.getElementById('redTable').innerHTML = generateTable('red');
+            document.getElementById('yellowTable').innerHTML = generateTable('yellow');
+            document.getElementById('greenTable').innerHTML = generateTable('green');
+            document.getElementById('blueTable').innerHTML = generateTable('blue');
+        });
+    </script>
+</body>
+</html>

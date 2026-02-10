@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Калькулятор видимости</title>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body { 
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
+            background: #fafafa;
+            color: #2c3e50;
+            line-height: 1.6;
+        }
+        
+        h1 {
+            font-size: 1.8rem;
+            font-weight: 600;
+            color: #1a1a1a;
+            margin-bottom: 0.3rem;
+            letter-spacing: -0.02em;
+        }
+        
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 2.5rem 1.5rem;
+        }
+        
+        .header {
+            border-bottom: 1px solid #e0e0e0;
+            padding-bottom: 1.5rem;
+            margin-bottom: 2rem;
+        }
+        
+        .subtitle {
+            color: #666;
+            font-size: 0.95rem;
+        }
+        
+        .controls-panel {
+            background: white;
+            border: 1px solid #e5e5e5;
+            padding: 1.8rem;
+            margin-bottom: 1.5rem;
+        }
+        
+        .input-group { 
+            margin-bottom: 1.5rem;
+        }
+        
+        .input-group:last-child {
+            margin-bottom: 0;
+        }
+        
+        label { 
+            display: block; 
+            margin-bottom: 0.6rem; 
+            font-weight: 500; 
+            color: #444;
+            font-size: 0.9rem;
+            text-transform: uppercase;
+            letter-spacing: 0.03em;
+        }
+        
+        input, select { 
+            width: 100%; 
+            padding: 0.65rem 0.8rem; 
+            font-size: 0.95rem; 
+            border: 1px solid #ccc;
+            background: white;
+            font-family: inherit;
+        }
+        
+        input:focus, select:focus {
+            outline: none;
+            border-color: #2c3e50;
+        }
+        
+        .mode-selector { 
+            display: flex; 
+            gap: 0;
+            margin-bottom: 1.2rem;
+            border: 1px solid #d0d0d0;
+        }
+        
+        .mode-btn {
+            flex: 1;
+            padding: 0.7rem;
+            background: white;
+            border: none;
+            border-right: 1px solid #d0d0d0;
+            cursor: pointer;
+            font-size: 0.9rem;
+            font-weight: 500;
+            text-align: center;
+            color: #666;
+        }
+        
+        .mode-btn:last-child {
+            border-right: none;
+        }
+        
+        .mode-btn:hover {
+            background: #f8f8f8;
+        }
+        
+        .mode-btn.active {
+            background: #2c3e50;
+            color: white;
+        }
+        
+        .conditional-select {
+            display: none;
+        }
+        
+        .conditional-select.visible {
+            display: block;
+        }
+        
+        .sub-mode-selector {
+            display: flex;
+            gap: 0;
+            margin-bottom: 1rem;
+            border: 1px solid #d0d0d0;
+        }
+        
+        .sub-mode-btn {
+            flex: 1;
+            padding: 0.6rem;
+            background: white;
+            border: none;
+            border-right: 1px solid #d0d0d0;
+            cursor: pointer;
+            font-size: 0.85rem;
+            font-weight: 500;
+            text-align: center;
+            color: #666;
+        }
+        
+        .sub-mode-btn:last-child {
+            border-right: none;
+        }
+        
+        .sub-mode-btn:hover {
+            background: #f8f8f8;
+        }
+        
+        .sub-mode-btn.active {
+            background: #34495e;
+            color: white;
+        }
+        
+        .actions {
+            display: flex;
+            gap: 0.8rem;
+            margin-top: 1.5rem;
+        }
+        
+        button { 
+            padding: 0.75rem 1.8rem;
+            background: #2c3e50;
+            color: white;
+            border: none;
+            cursor: pointer;
+            font-size: 0.95rem;
+            font-weight: 500;
+            font-family: inherit;
+        }
+        
+        button:hover {
+            background: #1a252f;
+        }
+        
+        button:active {
+            transform: translateY(1px);
+        }
+        
+        #tableBtn {
+            background: white;
+            color: #2c3e50;
+            border: 1px solid #2c3e50;
+        }
+        
+        #tableBtn:hover {
+            background: #f5f5f5;
+        }
+        
+        #result { 
+            background: white;
+            border: 1px solid #e5e5e5;
+            padding: 1.5rem 1.8rem;
+            font-size: 1rem;
+            margin-bottom: 1.5rem;
+        }
+        
+        #result_text {
+            color: #2c3e50;
+        }
+        
+        .chart-container { 
+            background: white;
+            border: 1px solid #e5e5e5;
+            padding: 1.5rem;
+            height: 600px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>Калькулятор дальности видимости</h1>
+        </div>
+
+        <div class="controls-panel">
+            <div class="input-group">
+                <label>Сила света (I), кд</label>
+                <input type="number" id="input_I" value="1000000">
+            </div>
+
+            <div class="input-group">
+                <label>Прозрачность на милю (τ)</label>
+                <input type="number" id="input_tau" value="0.8" step="0.1">
+            </div>
+
+            <div class="input-group">
+                <label>Условия освещения</label>
+                <div class="mode-selector">
+                    <div class="mode-btn" id="dayBtn" onclick="switchMode('day')">День</div>
+                    <div class="mode-btn active" id="nightBtn" onclick="switchMode('night')">Ночь</div>
+                </div>
+                
+                <div id="daySelect" class="conditional-select">
+                    <label>Яркость фона (L), кд/м²</label>
+                    <select id="input_L_day">
+                        <option value="100">100</option>
+                        <option value="200">200</option>
+                        <option value="500">500</option>
+                        <option value="1000">1000</option>
+                        <option value="2000">2000</option>
+                        <option value="5000" selected>5000</option>
+                        <option value="10000">10000</option>
+                        <option value="20000">20000</option>
+                        <option value="50000">50000</option>
+                    </select>
+                </div>
+                
+                <div id="nightSelect" class="conditional-select visible">
+                    <label>Тип огня</label>
+                    <div class="sub-mode-selector">
+                        <div class="sub-mode-btn active" id="constantBtn" onclick="switchLightType('constant')">Постоянный</div>
+                        <div class="sub-mode-btn" id="flashingBtn" onclick="switchLightType('flashing')">Проблесковый</div>
+                    </div>
+                    
+                    <label>Цвет огня</label>
+                    <select id="input_L_night">
+                        <option value="0.2" selected>Белый (0.2)</option>
+                        <option value="0.5">Красный (0.5)</option>
+                        <option value="1.2">Желтый (1.2)</option>
+                        <option value="1.5">Зеленый (1.5)</option>
+                        <option value="7">Синий (7)</option>
+                    </select>
+                    
+                    <div id="flashDurationInput" style="display: none; margin-top: 1rem;">
+                        <label>Длительность проблеска (t), секунды</label>
+                        <input type="number" id="input_flash_duration" value="0.5" step="0.1" min="0.1">
+                    </div>
+                </div>
+            </div>
+
+            <div class="actions">
+                <button id="calculateBtn">Рассчитать</button>
+                <button id="tableBtn">Таблица дальности</button>
+            </div>
+        </div>
+
+        <div id="result">
+            Результат: <span id="result_text">—</span>
+        </div>
+
+        <div class="chart-container">
+            <canvas id="visibilityChart"></canvas>
+        </div>
+    </div>
+
+    <script>
+        let myChart = null;
+        let currentMode = 'night';
+        let lightType = 'constant';
+
+        function switchMode(mode) {
+            currentMode = mode;
+            
+            document.getElementById('dayBtn').classList.toggle('active', mode === 'day');
+            document.getElementById('nightBtn').classList.toggle('active', mode === 'night');
+            
+            document.getElementById('daySelect').classList.toggle('visible', mode === 'day');
+            document.getElementById('nightSelect').classList.toggle('visible', mode === 'night');
+        }
+
+        function switchLightType(type) {
+            lightType = type;
+            
+            document.getElementById('constantBtn').classList.toggle('active', type === 'constant');
+            document.getElementById('flashingBtn').classList.toggle('active', type === 'flashing');
+            
+            document.getElementById('flashDurationInput').style.display = 
+                type === 'flashing' ? 'block' : 'none';
+        }
+
+        async function calculateVisibility() {
+            const inputI = document.getElementById('input_I').value;
+            const inputTau = document.getElementById('input_tau').value;
+            
+            const inputL = currentMode === 'day' 
+                ? document.getElementById('input_L_day').value 
+                : document.getElementById('input_L_night').value;
+            
+            const resultText = document.getElementById('result_text');
+
+            const isFlashing = currentMode === 'night' && lightType === 'flashing';
+            
+            const dataToSend = {
+                I: parseFloat(inputI),
+                tau_mile: parseFloat(inputTau),
+                L_phi: parseFloat(inputL),
+                is_flashing: isFlashing,
+                flash_duration: isFlashing ? parseFloat(document.getElementById('input_flash_duration').value) : null
+            };
+
+            try {
+                const response = await fetch('http://127.0.0.1:8000/calculate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(dataToSend)
+                });
+
+                if (!response.ok) throw new Error("Ошибка сервера");
+
+                const serverData = await response.json();
+
+                resultText.innerHTML = `
+                    <br><strong>${serverData.distance_miles}</strong> морских миль
+                    <br><strong>${serverData.distance_km}</strong> км
+                `;
+                resultText.style.color = "#2c3e50";
+
+                drawGraph(
+                    serverData.graph_x,
+                    serverData.graph_y,
+                    serverData.user_I,
+                    serverData.distance_miles,
+                    serverData.max_dist_miles
+                );
+
+            } catch (error) {
+                console.error(error);
+                resultText.innerText = "Ошибка: " + error.message;
+                resultText.style.color = "#c0392b";
+            }
+        }
+
+        function drawGraph(x_data, y_data, user_I, calculated_dist, max_dist) {
+            const ctx = document.getElementById('visibilityChart').getContext('2d');
+
+            if (myChart) {
+                myChart.destroy();
+            }
+
+            const min_I_axis = 100;
+            const max_I_axis = 100000000;
+
+            function generateXTicks(target) {
+                const baseTicks = [1, 2, 5, 10, 20, 30, 40];
+                const detailedTicks = [];
+                
+                baseTicks.forEach(tick => detailedTicks.push(tick));
+                
+                if (target >= 1 && target <= 5) {
+                    [1.5, 2.5, 3, 3.5, 4, 4.5].forEach(t => detailedTicks.push(t));
+                } else if (target > 5 && target <= 10) {
+                    [6, 7, 8, 9].forEach(t => detailedTicks.push(t));
+                } else if (target > 10 && target <= 20) {
+                    [12, 14, 15, 16, 18].forEach(t => detailedTicks.push(t));
+                } else if (target > 20 && target <= 40) {
+                    [22, 24, 25, 26, 28, 32, 35, 38].forEach(t => detailedTicks.push(t));
+                }
+                
+                detailedTicks.push(Math.round(target * 2) / 2);
+                
+                return [...new Set(detailedTicks)].sort((a, b) => a - b);
+            }
+            function generateYTicks(target) {
+                const baseTicks = [100, 1000, 10000, 100000, 1000000, 10000000, 100000000];
+                const detailedTicks = [...baseTicks];
+
+                const magnitude = Math.pow(10, Math.floor(Math.log10(target)));
+
+                [0.5, 0.7, 1.5, 2, 3, 5, 7].forEach(factor => {
+                    const tick = magnitude * factor;
+                    if (tick >= 100 && tick <= 100000000) {
+                        detailedTicks.push(tick);
+                    }
+                });
+                
+                [magnitude / 10, magnitude * 10].forEach(mag => {
+                    [2, 5].forEach(factor => {
+                        const tick = mag * factor;
+                        if (tick >= 100 && tick <= 100000000) {
+                            detailedTicks.push(tick);
+                        }
+                    });
+                });
+                
+                return [...new Set(detailedTicks)].sort((a, b) => a - b);
+            }
+
+            const xTicks = generateXTicks(calculated_dist);
+            const yTicks = generateYTicks(user_I);
+
+            const solutionPath = [
+                { x: 1, y: user_I },
+                { x: calculated_dist, y: user_I },
+                { x: calculated_dist, y: max_I_axis }
+            ];
+
+            myChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    datasets: [
+                        {
+                            label: 'Требуемая сила света',
+                            data: x_data.map((x, i) => ({ x: x, y: y_data[i] })),
+                            borderColor: 'blue',
+                            borderWidth: 2,
+                            pointRadius: 0,
+                            fill: false,
+                            tension: 0.3
+                        },
+                        {
+                            label: 'Итог',
+                            data: solutionPath,
+                            borderColor: 'red',
+                            borderWidth: 2,
+                            borderDash: [10, 5],
+                            pointRadius: 5,
+                            pointBackgroundColor: 'red',
+                            showLine: true,
+                            fill: false
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: {
+                            type: 'logarithmic',
+                            title: { display: true, text: 'Дистанция (морские мили)' },
+                            min: 1,
+                            max: 40,
+                            position: 'bottom', // Ось X
+                            ticks: {
+                                callback: function(value) {
+                                    if (xTicks.some(tick => Math.abs(tick - value) < 0.01)) {
+                                        return value;
+                                    }
+                                    return null;
+                                }
+                            }
+                        },
+                        y: {
+                            type: 'logarithmic',
+                            title: { display: true, text: 'Сила света I (кд)' },
+                            min: min_I_axis,
+                            max: max_I_axis,
+                            reverse: true,
+                            ticks: {
+                                callback: function(value) {
+                                    if (yTicks.includes(value)) {
+                                        return value.toLocaleString();
+                                    }
+                                    return null;
+                                }
+                            }
+                        }
+                    },
+                    plugins: {
+                        title: { display: true, text: 'Номограмма' },
+                        legend: { display: true }
+                    }
+                }
+            });
+        }
+
+        document.getElementById('calculateBtn').onclick = calculateVisibility;
+        document.getElementById('tableBtn').onclick = function() {
+            window.open('table.html', '_blank');
+        };
+    </script>
+
+</body>
+</html>
